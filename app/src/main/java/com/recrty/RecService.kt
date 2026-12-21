@@ -51,6 +51,8 @@ class RecService : Service() {
     private var t0 = 0L
     private var avg = 3000.0
     private var last = -100000L
+    private var bestPeak = 0
+    private var bestPeakAt = 0L
     private val marks = ArrayList<Long>()
     private val h = Handler(Looper.getMainLooper())
 
@@ -70,12 +72,21 @@ class RecService : Service() {
             val g = gamePeak
             gamePeak = 0
             val a = maxOf(mic, g)
-            if (mode == "seru" && a > maxOf(9000.0, avg * 2.2)) {
-                marks.add(t)
-                if (t - last > 7000) RecState.seru++
-                last = t
+            // Simpan kandidat momen untuk KEDUA mode. Cooldown mencegah
+            // satu suara panjang menghasilkan terlalu banyak potongan.
+            if (a > bestPeak) {
+                bestPeak = a
+                bestPeakAt = t
             }
-            avg = avg * 0.98 + a * 0.02
+            val threshold = maxOf(6500.0, avg * 1.85)
+            if (a > threshold && t - last >= 3500L) {
+                marks.add(t)
+                last = t
+                RecState.seru = marks.size
+            }
+            // Baseline bergerak lambat agar suara latar tidak langsung
+            // menaikkan ambang deteksi.
+            avg = avg * 0.992 + a * 0.008
             if (mode == "clip" && t >= 60000) { finish(); return }
             h.postDelayed(this, 150)
         }
@@ -97,6 +108,8 @@ class RecService : Service() {
         marks.clear()
         avg = 3000.0
         last = -100000L
+        bestPeak = 0
+        bestPeakAt = 0L
         RecState.seru = 0
         RecState.note = ""
         try {
@@ -242,6 +255,9 @@ class RecService : Service() {
         RecState.recording = false
         RecState.processing = true
         val src = raw!!
+        // Jika tidak ada lonjakan yang lolos ambang, tetap ambil
+        // momen dengan puncak audio tertinggi, bukan seluruh rekaman.
+        if (marks.isEmpty() && bestPeakAt > 0L) marks.add(bestPeakAt)
         val ses = Session(src, ArrayList(marks), gameFile, gameDelay, mode)
         Thread {
             var out: File
