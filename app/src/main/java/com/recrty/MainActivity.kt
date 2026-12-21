@@ -1,6 +1,5 @@
 package com.recrty
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
@@ -60,11 +59,6 @@ class MainActivity : ComponentActivity() {
     private var prov by mutableStateOf("auto")
     private var key by mutableStateOf("")
 
-    private val perm = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        cap.launch(mgr.createScreenCaptureIntent())
-    }
-
     private val cap = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val d = r.data
         if (r.resultCode == RESULT_OK && d != null) {
@@ -112,7 +106,7 @@ class MainActivity : ComponentActivity() {
             Text("PILIH MODE REKAMAN", color = Mute, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
 
-            ModeCard("Bagian Seru", "Deteksi puncak suara mic dan game, lalu ambil cuplikan sekitar momen terbaik.", mode == "seru") {
+            ModeCard("Bagian Seru", "Deteksi puncak audio sistem/game, tanpa merekam mikrofon.", mode == "seru") {
                 if (!RecState.recording) mode = "seru"
             }
             Spacer(Modifier.height(12.dp))
@@ -155,7 +149,7 @@ class MainActivity : ComponentActivity() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Voice", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Komentar suara otomatis di tiap momen seru", color = Mute, fontSize = 13.sp)
+                        Text("Voice tambahan untuk hasil edit (bukan rekaman mikrofon)", color = Mute, fontSize = 13.sp)
                     }
                     Switch(checked = voice, enabled = !RecState.recording, onCheckedChange = {
                         voice = it
@@ -230,7 +224,8 @@ class MainActivity : ComponentActivity() {
                         if (RecState.recording) {
                             startService(Intent(this@MainActivity, RecService::class.java).setAction("stop"))
                         } else {
-                            perm.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                            cap.launch(mgr.createScreenCaptureIntent())
                         }
                     },
                 contentAlignment = Alignment.Center
