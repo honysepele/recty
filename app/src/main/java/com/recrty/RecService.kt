@@ -14,7 +14,6 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -43,7 +42,6 @@ object RecState {
 }
 
 class RecService : Service() {
-    private var rec: MediaRecorder? = null
     private var proj: MediaProjection? = null
     private var vd: VirtualDisplay? = null
     private var raw: File? = null
@@ -65,13 +63,11 @@ class RecService : Service() {
 
     private val tick = object : Runnable {
         override fun run() {
-            val r = rec ?: return
+            if (!RecState.recording) return
             val t = SystemClock.elapsedRealtime() - t0
             RecState.seconds = (t / 1000).toInt()
-            val mic = try { r.maxAmplitude } catch (e: Exception) { 0 }
-            val g = gamePeak
+            val a = gamePeak
             gamePeak = 0
-            val a = maxOf(mic, g)
             // Simpan kandidat momen untuk KEDUA mode. Cooldown mencegah
             // satu suara panjang menghasilkan terlalu banyak potongan.
             if (a > bestPeak) {
@@ -134,10 +130,7 @@ class RecService : Service() {
             .setSmallIcon(android.R.drawable.ic_media_play)
             .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop", stop).build())
             .build()
-        startForeground(
-            1, n,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        )
+        startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
     }
 
     private fun startGame(p: MediaProjection, dir: File) {
@@ -207,22 +200,6 @@ class RecService : Service() {
         dir.mkdirs()
         raw = File(dir, "raw_${System.currentTimeMillis()}.mp4")
 
-        @Suppress("DEPRECATION")
-        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
-        r.setAudioSource(MediaRecorder.AudioSource.MIC)
-        r.setVideoSource(MediaRecorder.VideoSource.SURFACE)
-        r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        r.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-        r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        r.setVideoSize(w, hh)
-        r.setVideoFrameRate(30)
-        r.setVideoEncodingBitRate(8_000_000)
-        r.setAudioChannels(1)
-        r.setAudioEncodingBitRate(128_000)
-        r.setAudioSamplingRate(Pcm.SR)
-        r.setOutputFile(raw!!.path)
-        r.prepare()
-
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val p = mgr.getMediaProjection(code, data)
         p.registerCallback(object : MediaProjection.Callback() {
@@ -230,11 +207,9 @@ class RecService : Service() {
         }, h)
         vd = p.createVirtualDisplay(
             "recrty", w, hh, dm.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null
         )
         proj = p
-        rec = r
-        r.start()
         t0 = SystemClock.elapsedRealtime()
         startGame(p, dir)
         RecState.recording = true
@@ -244,11 +219,8 @@ class RecService : Service() {
     }
 
     private fun finish() {
-        val r = rec ?: return
-        rec = null
+        if (!RecState.recording) return
         h.removeCallbacks(tick)
-        try { r.stop() } catch (_: Exception) {}
-        r.release()
         stopGame()
         vd?.release()
         proj?.stop()
@@ -258,13 +230,14 @@ class RecService : Service() {
         // Jika tidak ada lonjakan yang lolos ambang, tetap ambil
         // momen dengan puncak audio tertinggi, bukan seluruh rekaman.
         if (marks.isEmpty() && bestPeakAt > 0L) marks.add(bestPeakAt)
+        if (gameFile == null) RecState.note = "Audio sistem tidak tersedia atau diblokir aplikasi; video tidak memakai mikrofon."
         val ses = Session(src, ArrayList(marks), gameFile, gameDelay, mode)
         Thread {
             var out: File
             try {
                 out = Pipeline.run(this, ses)
             } catch (e: Throwable) {
-                RecState.note = "Edit gagal, hasil penuh disimpan: ${e.message?.take(60)}"
+                RecState.note = "Edit gagal: ${e.message?.take(60)}"
                 out = File(src.parent, "recrty_${System.currentTimeMillis()}.mp4")
                 src.copyTo(out, true)
             }
