@@ -1,5 +1,6 @@
 package com.recrty
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
@@ -59,6 +60,13 @@ class MainActivity : ComponentActivity() {
     private var prov by mutableStateOf("auto")
     private var key by mutableStateOf("")
 
+    private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) {
+            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            cap.launch(mgr.createScreenCaptureIntent())
+        }
+    }
+
     private val cap = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val d = r.data
         if (r.resultCode == RESULT_OK && d != null) {
@@ -106,7 +114,7 @@ class MainActivity : ComponentActivity() {
             Text("PILIH MODE REKAMAN", color = Mute, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
 
-            ModeCard("Bagian Seru", "Deteksi puncak audio sistem/game, tanpa merekam mikrofon.", mode == "seru") {
+            ModeCard("Bagian Seru", "Deteksi audio sistem/game saja. Mikrofon tidak direkam.", mode == "seru") {
                 if (!RecState.recording) mode = "seru"
             }
             Spacer(Modifier.height(12.dp))
@@ -224,8 +232,7 @@ class MainActivity : ComponentActivity() {
                         if (RecState.recording) {
                             startService(Intent(this@MainActivity, RecService::class.java).setAction("stop"))
                         } else {
-                            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                            cap.launch(mgr.createScreenCaptureIntent())
+                            audioPermission.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
                 contentAlignment = Alignment.Center
