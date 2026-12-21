@@ -106,18 +106,22 @@ class MainActivity : ComponentActivity() {
                 .verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("recrty", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-            Text("rekam, auto edit, siap upload", color = Mute, fontSize = 14.sp)
-            Spacer(Modifier.height(24.dp))
+            Text("RECTY", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Rekam • pilih highlight • siap upload", color = Mute, fontSize = 13.sp)
+            Spacer(Modifier.height(26.dp))
+            Text("PILIH MODE REKAMAN", color = Mute, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
 
-            ModeCard("Bagian Seru", "Suara mic dan suara game dipantau. Momen ramai dipotong otomatis, audio game ikut masuk.", mode == "seru") {
+            ModeCard("Bagian Seru", "Deteksi puncak suara mic dan game, lalu ambil cuplikan sekitar momen terbaik.", mode == "seru") {
                 if (!RecState.recording) mode = "seru"
             }
             Spacer(Modifier.height(12.dp))
-            ModeCard("Clip", "Rekam singkat maks 60 detik. Berhenti otomatis, siap upload.", mode == "clip") {
+            ModeCard("Clip Otomatis", "Rekam hingga 60 detik. Recty memilih bagian paling ramai, bukan menyimpan semua durasi.", mode == "clip") {
                 if (!RecState.recording) mode = "clip"
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(18.dp))
+            Text("PENGATURAN HASIL", color = Mute, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
 
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card).padding(20.dp)
@@ -199,7 +203,7 @@ class MainActivity : ComponentActivity() {
                     "%02d:%02d".format(RecState.seconds / 60, RecState.seconds % 60),
                     color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold
                 )
-                if (mode == "seru") Text("Momen seru: ${RecState.seru}", color = Accent, fontSize = 14.sp)
+                Text("Highlight terdeteksi: ${RecState.seru}", color = Accent, fontSize = 14.sp)
                 Spacer(Modifier.height(16.dp))
             }
             if (RecState.processing) {
@@ -237,6 +241,7 @@ class MainActivity : ComponentActivity() {
                         .background(Color.White)
                 )
             }
+            Text(if (RecState.recording) "KETUK UNTUK BERHENTI" else "KETUK UNTUK MULAI", color = Mute, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(24.dp))
         }
     }
