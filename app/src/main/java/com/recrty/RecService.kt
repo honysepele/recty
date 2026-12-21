@@ -14,6 +14,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -42,6 +43,7 @@ object RecState {
 }
 
 class RecService : Service() {
+    private var rec: MediaRecorder? = null
     private var proj: MediaProjection? = null
     private var vd: VirtualDisplay? = null
     private var raw: File? = null
@@ -200,6 +202,17 @@ class RecService : Service() {
         dir.mkdirs()
         raw = File(dir, "raw_${System.currentTimeMillis()}.mp4")
 
+        @Suppress("DEPRECATION")
+        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
+        r.setVideoSource(MediaRecorder.VideoSource.SURFACE)
+        r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        r.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+        r.setVideoSize(w, hh)
+        r.setVideoFrameRate(30)
+        r.setVideoEncodingBitRate(8_000_000)
+        r.setOutputFile(raw!!.path)
+        r.prepare()
+
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val p = mgr.getMediaProjection(code, data)
         p.registerCallback(object : MediaProjection.Callback() {
@@ -207,9 +220,11 @@ class RecService : Service() {
         }, h)
         vd = p.createVirtualDisplay(
             "recrty", w, hh, dm.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null
         )
         proj = p
+        rec = r
+        r.start()
         t0 = SystemClock.elapsedRealtime()
         startGame(p, dir)
         RecState.recording = true
@@ -219,8 +234,11 @@ class RecService : Service() {
     }
 
     private fun finish() {
-        if (!RecState.recording) return
+        val r = rec ?: return
+        rec = null
         h.removeCallbacks(tick)
+        try { r.stop() } catch (_: Exception) {}
+        r.release()
         stopGame()
         vd?.release()
         proj?.stop()
