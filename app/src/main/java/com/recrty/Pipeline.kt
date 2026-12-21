@@ -2,6 +2,7 @@ package com.recrty
 
 import android.content.Context
 import android.media.MediaCodec
+import android.media.MediaMetadataRetriever
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -32,15 +33,31 @@ object Pipeline {
         val dir = s.raw.parentFile!!
         val ts = System.currentTimeMillis()
         val out = File(dir, "recrty_$ts.mp4")
-        val segs = if (s.mode == "clip") listOf(longArrayOf(0L, 86_400_000L)) else Editor.plan(s.marks)
-        if (segs.isEmpty()) {
-            RecState.note = "Tidak ada momen seru terdeteksi, hasil rekaman penuh"
-            s.raw.copyTo(out, true)
-            return out
+        val durationMs = try {
+            MediaMetadataRetriever().run {
+                setDataSource(s.raw.path)
+                val value = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                release()
+                value
+            }
+        } catch (_: Exception) { 0L }
+        // Clip dan Bagian Seru memakai pemilih highlight yang sama.
+        // Batas durasi tetap mengikuti durasi sumber, bukan rentang 24 jam.
+        val segs = Editor.plan(s.marks).mapNotNull { range ->
+            val start = range[0].coerceAtLeast(0L)
+            val end = if (durationMs > 0L) range[1].coerceAtMost(durationMs) else range[1]
+            if (end > start) longArrayOf(start, end) else null
+        }.ifEmpty {
+            val fallbackEnd = if (durationMs > 0L) minOf(durationMs, 12_000L) else 12_000L
+            RecState.note = "Audio tidak cukup jelas; dipilih cuplikan awal, bukan seluruh rekaman"
+            listOf(longArrayOf(0L, fallbackEnd))
         }
         val cut = File(dir, "cut_$ts.mp4")
         val parts = Editor.cut(s.raw, segs, cut)
-        if (parts.isEmpty()) { s.raw.copyTo(out, true); return out }
+        if (parts.isEmpty()) {
+            cut.delete()
+            throw IllegalStateException("Cuplikan highlight tidak berhasil dipotong")
+        }
 
         val prefs = ctx.getSharedPreferences("recrty", 0)
         val voiceOn = prefs.getBoolean("voice", false)
