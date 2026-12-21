@@ -92,7 +92,6 @@ object Pipeline {
             }
         }
 
-        val mic = Pcm.decode(s.raw) ?: ShortArray(0)
         val game = s.game?.takeIf { it.length() > 0 }
         val gameTotal = ((parts.last().outUs + parts.last().lenUs) * sr / 1_000_000).toInt()
         val shift = (shiftUs * sr / 1_000_000).toInt()
@@ -105,8 +104,7 @@ object Pipeline {
             val d = shift + (p.outUs * sr / 1_000_000).toInt()
             val n = minOf((p.lenUs * sr / 1_000_000).toInt(), total - d)
             val from = p.baseUs * sr / 1_000_000
-            addTo(acc, d, Pcm.slice(mic, from, n), 1f)
-            if (raf != null) addTo(acc, d, Pcm.sliceFile(raf, from - s.gameDelayMs * sr / 1000, n), 0.8f)
+            if (raf != null) addTo(acc, d, Pcm.sliceFile(raf, from - s.gameDelayMs * sr / 1000, n), 1f)
         }
         raf?.close()
 
