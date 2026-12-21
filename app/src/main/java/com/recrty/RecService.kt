@@ -79,7 +79,7 @@ class RecService : Service() {
                 bestPeakAt = t
             }
             val threshold = maxOf(6500.0, avg * 1.85)
-            if (a > threshold && t - last >= 3500L) {
+            if (a > threshold && t - last >= 9000L) {
                 marks.add(t)
                 last = t
                 RecState.seru = marks.size
